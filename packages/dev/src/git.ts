@@ -2,12 +2,15 @@ import { BasePlugin } from '@midwayjs/command-core';
 import { exec, formatVersion, getCache, getVersion, setCache, getGlobalCache, sleep, exists, time } from './utils';
 import * as enquirer from 'enquirer';
 import Spin from 'light-spinner';
+import { execFile } from 'child_process';
+import { promisify } from 'util';
 import { join } from 'path';
 import { existsSync, readFileSync, writeFileSync } from 'fs';
 import {  readFile } from 'fs-extra';
 import fetch from 'node-fetch';
 
 const codeInfoFile = join(__dirname, 'codeinfo.txt');
+const execFileAsync = promisify(execFile);
 
 export class GitPlugin extends BasePlugin {
   commands = {
@@ -71,8 +74,9 @@ export class GitPlugin extends BasePlugin {
       passingCommand: true,
     },
     pull: {
-      usage: 'dev pl/pull',
+      usage: 'dev pl/pull [branch | -l]',
       lifecycleEvents: [ 'do' ],
+      passingCommand: true,
       alias: 'pl'
     }
   };
@@ -736,7 +740,33 @@ export class GitPlugin extends BasePlugin {
     }
   }
 
+  private async selectPullBranch(remote: string): Promise<string | undefined> {
+    const { stdout } = await execFileAsync('git', ['ls-remote', '--heads', '--', remote]);
+    const choices = stdout.split(/\r?\n/)
+      .map(line => line.split('\trefs/heads/')[1])
+      .filter(Boolean);
+    if (!choices.length) {
+      throw new Error('No remote branches found.');
+    }
+
+    try {
+      return await (enquirer as any).autocomplete({
+        name: 'branch',
+        message: 'Select remote branch to pull',
+        choices,
+        limit: 10,
+      });
+    } catch (error) {
+      if (error === '') return; // Enquirer rejects with an empty string on cancellation.
+      throw error;
+    }
+  }
+
   async handlePullDo() {
+    const { commands, options } = this.core.coreOptions;
+    if (commands.length > 2 || (options.l && commands.length > 1)) {
+      throw new Error('Usage: dev pull [branch | -l]');
+    }
     await this.getCurrentGitInfo();
     const { remoteName, remoteGitUrl, currenBranch } = this.gitInfo;
 
@@ -747,10 +777,17 @@ export class GitPlugin extends BasePlugin {
 
     const wasLocked = this.isLockedUrl(remoteGitUrl);
     const originalUrl = this.stripLockPrefix(remoteGitUrl);
+    const branch = options.l
+      ? await this.selectPullBranch(wasLocked ? originalUrl : remoteName)
+      : commands[1] ?? currenBranch;
+    if (!branch) return;
+
+    const ref = `refs/heads/${branch}`;
+    await execFileAsync('git', ['check-ref-format', ref]);
 
     // Restore the original url before pulling if it was locked
     if (wasLocked) {
-      await exec(`git remote set-url ${remoteName} ${originalUrl}`);
+      await execFileAsync('git', ['remote', 'set-url', remoteName, originalUrl]);
     }
 
     try {
@@ -759,7 +796,8 @@ export class GitPlugin extends BasePlugin {
       });
       spin.start();
       try {
-        await exec(`git pull ${remoteName} ${currenBranch}`, { slience: false });
+        const { stdout } = await execFileAsync('git', ['pull', '--', remoteName, ref]);
+        if (stdout) console.log(stdout.trimEnd());
       } finally {
         spin.stop();
       }
@@ -767,7 +805,7 @@ export class GitPlugin extends BasePlugin {
     } finally {
       // Re-lock after the pull completes (even if it failed)
       if (wasLocked) {
-        await exec(`git remote set-url ${remoteName} ${this.lockPrefix}${originalUrl}`);
+        await execFileAsync('git', ['remote', 'set-url', remoteName, remoteGitUrl]);
       }
     }
   }

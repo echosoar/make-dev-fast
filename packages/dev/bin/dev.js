@@ -1,7 +1,9 @@
 #!/usr/bin/env node
 'use strict';
 const minimist = require('minimist');
-const argv = minimist(process.argv.slice(2));
+const args = process.argv.slice(2);
+// Keep numeric branch names such as 001 intact.
+const argv = minimist(args, ['pull', 'pl'].includes(args[0]) ? { string: '_', boolean: 'l' } : {});
 const { CLI } = require('../dist');
 ;(async () => {
     const cli = new CLI(argv);
