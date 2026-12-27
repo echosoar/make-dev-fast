@@ -1,4 +1,5 @@
 import { BasePlugin } from '@midwayjs/command-core';
+import { execFileSync } from 'child_process';
 import { exec, formatVersion, getCache, getVersion, setCache, getGlobalCache, sleep, exists, time } from './utils';
 import * as enquirer from 'enquirer';
 import Spin from 'light-spinner';
@@ -14,6 +15,17 @@ export class GitPlugin extends BasePlugin {
     git: {
       usage: 'dev git',
       lifecycleEvents: [ 'do' ],
+      commands: {
+        merge: {
+          usage: 'dev git merge <command>',
+          commands: {
+            info: {
+              usage: 'dev git merge info',
+              lifecycleEvents: [ 'do' ],
+            },
+          },
+        },
+      },
     },
     clone: {
       usage: 'dev c/clone',
@@ -79,6 +91,7 @@ export class GitPlugin extends BasePlugin {
 
   hooks = {
     'git:do': this.handleGitDo.bind(this),
+    'git:merge:info:do': this.handleGitMergeInfoDo.bind(this),
     'clone:do': this.handleCloneDo.bind(this),
     'push:do': this.handlePushDo.bind(this),
     'commit:do': this.handleCommitDo.bind(this),
@@ -97,6 +110,12 @@ export class GitPlugin extends BasePlugin {
   async handleGitDo() {
     await this.getCurrentGitInfo();
     console.log(JSON.stringify(this.gitInfo, null, 2));
+  }
+
+  handleGitMergeInfoDo() {
+    execFileSync('git', ['--no-pager', 'log', '--merges', '--format=%h %cs %s [%p]', 'HEAD'], {
+      stdio: 'inherit',
+    });
   }
 
   async handleCloneDo() {
