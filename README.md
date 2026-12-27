@@ -72,6 +72,15 @@ $ dev clone https://github.com/echosoar/make-dev-fast
 $ dev git
 ```
 
+#### dev git merge info
+
+查看当前分支历史中的所有合并提交，包括随其他分支一起合入的记录。每行依次显示提交短哈希、提交日期、摘要和方括号中的父提交短哈希。没有合并提交时不输出记录。
+
+```shell
+$ dev git merge info
+```
+
+该命令只读取本地 Git 历史。快进合并和压缩合并不会生成合并提交，因此不会单独列出。
 
 #### reset 命令：回滚变更
 
