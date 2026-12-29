@@ -149,6 +149,24 @@ $ dev static --ssl --ssl-cert=path/to/cert.pem --ssl-key=path/to/key.pem
 * 此服务默认携带 CORS 跨域支持
 * 支持 `--ssl` 参数来启用 HTTPS，提供默认的 `127.0.0.1` 证书，也可以使用 `--ssl-cert` 和 `--ssl-key` 参数来指定 SSL 证书和密钥文件的路径
 
+#### 在静态服务中代理 API 请求
+
+把以下配置保存为 `dev.json`，执行 `dev static --dir=./public --config=./dev.json` 即可同时提供静态文件和 API 代理。
+
+```json
+{
+  "proxies": [
+    { "prefix": "/api/*", "to": "http://127.0.0.1:3000/v1/*" }
+  ]
+}
+```
+
+例如，请求 `/api/users?page=2` 时，服务会将请求转发到 `http://127.0.0.1:3000/v1/users?page=2`，保留请求方法和请求体。
+
+* 按配置顺序使用第一条匹配的规则。`prefix` 和 `to` 都以 `/*` 结尾，目标支持 HTTP 和 HTTPS。
+* `/api/*` 匹配 `/api/` 和它下面的路径，裸路径 `/api` 仍由静态服务处理。
+* 未匹配的请求仍由静态服务处理。省略 `--config` 时不开启代理。
+* 能访问开发服务器的设备也能访问代理路径。请仅在可信网络使用，并将配置文件放在静态目录外。
 
 ### proxy 命令：代理请求
 ```shell
