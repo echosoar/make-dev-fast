@@ -14,6 +14,23 @@ $ dev -h
 ```
 
 
+### check 命令：检查 Node.js 版本
+
+在项目根目录运行 `dev check`，查看当前 Node.js 版本是否符合 `package.json` 中的 `engines.node`。如果 `dependencies` 或 `devDependencies` 中声明了 `node-sass`，还会按 [node-sass 官方兼容表](https://github.com/sass/node-sass#node-version-support-policy) 检查版本。
+
+例如，项目要求 Node.js `16.x` 并声明了 `node-sass` 的 `^6.0.0` 版本，使用 Node.js 18.20.8 且尚未安装依赖时会看到以下提示。
+
+```shell
+$ dev check
+Node.js v18.20.8
+[error] engines.node 16.x
+[error] node-sass ^6.0.0 (declared only), Node.js 18 requires >=8
+```
+
+检查优先使用本地 `node_modules` 中已安装的版本。未安装时只检查声明范围，若仅部分版本兼容，会显示 `[warn]`，安装依赖后可再次检查。命令不会安装依赖或修改项目文件。
+
+发现不兼容、当前 Node.js 版本不在兼容表中或配置无法读取时，命令返回退出码 `1`。其余情况返回 `0`，包括只有警告或未声明版本要求的情况。
+
 ### Git 操作命令
 
 #### ps/push 命令：Git 提交代码

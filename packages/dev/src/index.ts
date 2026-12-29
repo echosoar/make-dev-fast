@@ -6,6 +6,7 @@ import { InitPlugin } from './init';
 import { ProxyPlugin } from './proxy';
 import { CmdPlugin } from './cmd';
 import { FindPlugin } from './find';
+import { CheckPlugin } from './check';
 
 export class CLI extends CoreBaseCLI {
     // cli 扩展
@@ -39,6 +40,7 @@ export class CLI extends CoreBaseCLI {
         this.core.addPlugin(ProxyPlugin);
         this.core.addPlugin(CmdPlugin);
         this.core.addPlugin(FindPlugin);
+        this.core.addPlugin(CheckPlugin);
     }
   
     async loadDefaultOptions() {
