@@ -7,6 +7,55 @@ const koaStatic = require('koa-static');
 const https = require('https');
 const http = require('http');
 const bodyParser = require('koa-bodyparser');
+const httpProxy = require('http-proxy');
+
+function staticProxy(configPath: string) {
+  const config = JSON.parse(readFileSync(configPath, 'utf8'));
+  if (!Array.isArray(config?.proxies)) {
+    throw new Error('Expected a proxies array in ' + configPath);
+  }
+  const pathPattern = /^\/(?:[^*?#]*\/)?\*$/;
+  const rules = config.proxies.map((rule, index) => {
+    const { prefix, to } = rule || {};
+    if (typeof prefix !== 'string' || !pathPattern.test(prefix)) {
+      throw new Error(`Invalid proxies[${index}].prefix: expected a path like /api/*`);
+    }
+    const invalidTarget = `Invalid proxies[${index}].to: expected a URL like https://host/path/*`;
+    let target: URL;
+    try {
+      target = new URL(to);
+    } catch {
+      throw new Error(invalidTarget);
+    }
+    if (typeof to !== 'string' || !['http:', 'https:'].includes(target.protocol) || !pathPattern.test(target.pathname) ||
+        target.username || target.password || target.search || target.hash) {
+      throw new Error(invalidTarget);
+    }
+    return {
+      prefix: prefix.slice(0, -1),
+      path: target.pathname.slice(0, -1),
+      target: target.origin,
+    };
+  });
+  const proxy = httpProxy.createProxyServer({ changeOrigin: true });
+  return (ctx, next) => {
+    const rule = rules.find(rule => ctx.path.startsWith(rule.prefix));
+    if (!rule) {
+      return next();
+    }
+    console.log(`- [${ctx.method} - ${time()}] ${ctx.url}`);
+    ctx.respond = false;
+    ctx.req.url = rule.path + ctx.url.slice(rule.prefix.length);
+    proxy.web(ctx.req, ctx.res, { target: rule.target }, () => {
+      if (ctx.res.headersSent) {
+        ctx.res.destroy();
+        return;
+      }
+      ctx.res.writeHead(502);
+      ctx.res.end('Bad Gateway');
+    });
+  };
+}
 
 export class StaticServerPlugin extends BasePlugin {
   commands = {
@@ -21,15 +70,15 @@ export class StaticServerPlugin extends BasePlugin {
     'static:do': this.hanldeLocalServer.bind(this),
   };
 
-  async hanldeLocalServer() {
-    const port = this.options.port || 12777;
+  createApp() {
     const baseDir = this.options.dir || process.cwd();
-    const ssl = this.options.ssl || false;
-    const sslCert = this.options['ssl-cert'] || join(__dirname, '../static/default-cert.pem');
-    const sslKey = this.options['ssl-key'] || join(__dirname, '../static/default-key.pem');
     const verbose = this.options.v || this.options.verbose;
 
     const app = new koa();
+    // Forward the original stream before verbose logging can consume the body.
+    if (this.options.config) {
+      app.use(staticProxy(this.options.config));
+    }
     if (verbose) {
       app.use(bodyParser());
     }
@@ -87,6 +136,15 @@ export class StaticServerPlugin extends BasePlugin {
       return next();
     });
 
+    return app;
+  }
+
+  async hanldeLocalServer() {
+    const port = this.options.port || 12777;
+    const ssl = this.options.ssl || false;
+    const sslCert = this.options['ssl-cert'] || join(__dirname, '../static/default-cert.pem');
+    const sslKey = this.options['ssl-key'] || join(__dirname, '../static/default-key.pem');
+    const app = this.createApp();
     if (ssl) {
       const options = {
         key: readFileSync(sslKey),
